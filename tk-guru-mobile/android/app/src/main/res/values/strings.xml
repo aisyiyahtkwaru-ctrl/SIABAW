@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SIABAW</string>
+    <string name="title_activity_main">SIABAW</string>
+    <string name="package_name">ai.zymata.aisyiyah.tk</string>
+    <string name="custom_url_scheme">ai.zymata.aisyiyah.tk</string>
+</resources>

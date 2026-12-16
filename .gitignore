@@ -1,0 +1,28 @@
+# Local credentials and exports
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+tokensupebase_tk.txt
+**/*token*.txt
+**/*secret*.txt
+**/node_modules/
+**/dist/
+**/build/
+**/.gradle/
+**/local.properties
+**/*.apk
+**/*.aab
+**/*.keystore
+**/*.jks
+**/*.log
+**/*.err
+**/*.tmp
+server/integration-audit-results.json
+New folder/
+visual-dev/
+form-prototype/
+.DS_Store
+Thumbs.db

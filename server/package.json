@@ -1,0 +1,23 @@
+{
+  "name": "tk-aba-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "dev": "node --env-file=.env --watch server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "argon2": "^0.44.0",
+    "exceljs": "^4.4.0",
+    "express": "^5.1.0",
+    "geolib": "^3.3.4",
+    "helmet": "^8.1.0",
+    "leaflet": "^1.9.4",
+    "pg": "^8.23.1"
+  }
+}

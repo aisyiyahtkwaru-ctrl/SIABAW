@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: siabaw-admin
+    runtime: node
+    plan: starter
+    buildCommand: npm --prefix server ci && npm --prefix tk-guru-mobile ci && node deploy/build.mjs
+    startCommand: node server/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SUPABASE_DIRECT_CLIENTS
+        value: "true"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_DATABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

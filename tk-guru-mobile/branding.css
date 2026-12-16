@@ -1,0 +1,80 @@
+/* Keep the supplied school logo intact on both light and dark surfaces. */
+.brand-mark.school-logo,
+.brand-mark.mini.school-logo,
+.card-account-brand .brand-mark.school-logo,
+.login-screen .brand-mark.school-logo {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: none;
+}
+.brand-mark.school-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.login-screen .brand-mark.school-logo {
+  width: 104px;
+  height: 104px;
+  margin: 0 auto 24px;
+  padding: 10px;
+  border-radius: 24px;
+}
+.login-screen > .eyebrow {
+  margin: 0 0 28px;
+  color: var(--green);
+  font: 800 clamp(30px, 8vw, 36px)/1.2 Manrope, sans-serif;
+  letter-spacing: .08em;
+  text-align: center;
+}
+.brand-mark.mini.school-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.card-account-brand .brand-mark.school-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border-color: #ffffff80;
+}
+.card-account-brand {
+  min-width: 0;
+  gap: 12px;
+}
+.card-account-brand > b {
+  color: #fff;
+  font: 800 clamp(22px, 6vw, 26px)/1.2 Manrope, sans-serif;
+  letter-spacing: .06em;
+}
+.startup-screen {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(32px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));
+  color: var(--ink);
+  text-align: center;
+}
+.startup-screen > img {
+  display: block;
+  flex-shrink: 0;
+  padding: 12px;
+  border-radius: 28px;
+  background: #fff;
+  object-fit: contain;
+}
+.startup-screen h1 { margin: 24px 0 8px; font: 800 28px/1.25 Manrope, sans-serif; }
+.startup-screen p { margin: 0; color: var(--muted); line-height: 1.5; }
+.startup-status { margin-top: 32px; color: var(--muted); font-size: 14px; }
+@media (max-height: 480px) {
+  .startup-screen > img { width: 96px; height: 96px; }
+  .startup-screen h1 { margin-top: 16px; }
+  .startup-status { margin-top: 16px; }
+}
