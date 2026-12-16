@@ -158,19 +158,93 @@ async function submitLeave(event) {
 function loginView(error = '') {
   teacherPhotoLoader.clear();
   resolvedTeacherPhoto = '';
-  app.innerHTML = `<section class="login-screen"><div class="brand-mark">A</div><p class="eyebrow">APLIKASI GURU TK ABA</p><h1>Selamat datang</h1><p class="muted">Masuk untuk melihat absensi dan informasi gaji Anda.</p>${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}<form id="login-form"><label>Nomor WhatsApp<input name="phone" inputmode="tel" autocomplete="username" placeholder="08xxxxxxxxxx" required /></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Password" required /></label><button class="button primary full">Masuk</button></form><p class="fine">Gunakan akun guru yang diberikan sekolah.</p></section>`;
-  document.querySelector('#login-form').addEventListener('submit', async (event) => {
+  const icon = (content) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${content}</svg>`;
+  const eye = icon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>');
+  const eyeOff = icon('<path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.8 5.2A12 12 0 0 1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3.1 3.8M6.5 6.5A20 20 0 0 0 2 12s3.5 7 10 7a12 12 0 0 0 5.5-1.5"/>');
+  app.innerHTML = `<section class="login-screen teacher-login" aria-labelledby="teacher-login-title">
+    <div class="brand-mark">A</div><p class="eyebrow">SIABAW</p><p class="teacher-login-subtitle">RUANG GURU TK ABA</p>
+    <div class="teacher-login-heading"><h1 id="teacher-login-title">Selamat datang kembali</h1><p class="muted">Kehadiran dan informasi Anda,<br>lebih dekat dalam satu genggaman.</p></div>
+    <form id="login-form">
+      <p class="teacher-login-alert" id="teacher-login-error" role="alert" ${error ? '' : 'hidden'}>${esc(error)}</p>
+      <label class="teacher-login-field" for="teacher-phone">Nomor WhatsApp</label>
+      <div class="teacher-login-input">${icon('<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/>')}<input id="teacher-phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="08xxxxxxxxxx" aria-describedby="teacher-phone-help" required /></div>
+      <p class="teacher-input-help" id="teacher-phone-help">Nomor yang terdaftar di sekolah.</p>
+      <label class="teacher-login-field" for="teacher-password">Password</label>
+      <div class="teacher-login-input">${icon('<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>')}<input id="teacher-password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required /><button class="teacher-password-toggle" id="teacher-password-toggle" type="button" aria-label="Tampilkan password" aria-controls="teacher-password" aria-pressed="false">${eye}</button></div>
+      <div class="teacher-login-options"><button type="button" class="teacher-login-help-button" id="teacher-login-help" aria-expanded="false" aria-controls="teacher-login-help-text">Butuh bantuan masuk?</button></div>
+      <p class="teacher-login-help-text" id="teacher-login-help-text" hidden>Gunakan nomor WhatsApp dan password dari sekolah. Jika belum diubah, password mengikuti tanggal lahir dalam format YYYYMMDD. Hubungi admin sekolah jika data atau akun Anda perlu diperiksa.</p>
+      <button class="button primary full teacher-login-submit" type="submit"><span class="teacher-login-spinner" aria-hidden="true"></span><span class="teacher-submit-label">Masuk ke SIABAW</span>${icon('<path d="M5 12h14m-5-5 5 5-5 5"/>')}</button>
+      <p id="teacher-login-status" class="teacher-login-status" role="status" aria-live="polite"></p>
+    </form>
+    <p class="teacher-login-footer">${icon('<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/>')}Akun pribadi guru · TK ABA</p>
+  </section>`;
+  const formElement = document.querySelector('#login-form');
+  const passwordInput = formElement.elements.password;
+  const toggle = document.querySelector('#teacher-password-toggle');
+  const alert = document.querySelector('#teacher-login-error');
+  const status = document.querySelector('#teacher-login-status');
+  let busy = false;
+  toggle.addEventListener('click', () => {
+    const show = passwordInput.type === 'password';
+    passwordInput.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+    toggle.innerHTML = show ? eyeOff : eye;
+  });
+  document.querySelector('#teacher-login-help').addEventListener('click', (event) => {
+    const help = document.querySelector('#teacher-login-help-text');
+    help.hidden = !help.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!help.hidden));
+  });
+  formElement.addEventListener('input', () => {
+    alert.hidden = true;
+    formElement.querySelectorAll('[aria-invalid]').forEach(input => input.removeAttribute('aria-invalid'));
+  });
+  formElement.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
+    const phone = String(form.get('phone') || '').replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '62').replace(/^8/, '628');
+    if (!/^62[1-9]\d{8,12}$/.test(phone)) {
+      alert.textContent = 'Periksa nomor WhatsApp Anda. Gunakan format 08… atau +62….';
+      alert.hidden = false;
+      formElement.elements.phone.setAttribute('aria-invalid', 'true');
+      formElement.elements.phone.focus();
+      return;
+    }
+    busy = true;
+    formElement.setAttribute('aria-busy', 'true');
+    formElement.querySelector('button[type="submit"]').disabled = true;
+    formElement.querySelector('.teacher-submit-label').textContent = 'Sedang masuk…';
+    status.textContent = 'Memeriksa akun Anda…';
+    alert.hidden = true;
     try {
       if (!supabase) throw new Error('Konfigurasi Supabase belum tersedia pada aplikasi.');
-      const { error } = await supabase.auth.signInWithPassword({ email: teacherAuthEmail(form.get('phone')), password: form.get('password') });
+      const { error } = await supabase.auth.signInWithPassword({ email: teacherAuthEmail(phone), password: form.get('password') });
       if (error) throw error;
       user = await directTeacherProfile();
       await loadApp();
     } catch (error) {
-      await supabase?.auth.signOut();
-      loginView(error.message);
+      await supabase?.auth.signOut({ scope: 'local' });
+      // Auth callbacks may redraw the form; keep the entered values available.
+      if (!formElement.isConnected) loginView();
+      const currentForm = document.querySelector('#login-form');
+      if (!currentForm) return;
+      currentForm.elements.phone.value = String(form.get('phone') || '');
+      currentForm.elements.password.value = String(form.get('password') || '');
+      const message = /invalid login credentials|invalid credentials/i.test(error.message || '') ? 'Nomor WhatsApp atau password belum sesuai. Silakan periksa kembali.' : /fetch|network|timeout/i.test(error.message || '') ? 'Koneksi belum tersedia. Periksa internet lalu coba lagi.' : error.message || 'Belum berhasil masuk. Silakan coba kembali.';
+      const currentAlert = document.querySelector('#teacher-login-error');
+      currentAlert.textContent = message;
+      currentAlert.hidden = false;
+      currentForm.elements.password.focus();
+    } finally {
+      busy = false;
+      if (formElement.isConnected) {
+        formElement.removeAttribute('aria-busy');
+        formElement.querySelector('button[type="submit"]').disabled = false;
+        formElement.querySelector('.teacher-submit-label').textContent = 'Masuk ke SIABAW';
+        status.textContent = '';
+      }
     }
   });
   applySchoolLogos();

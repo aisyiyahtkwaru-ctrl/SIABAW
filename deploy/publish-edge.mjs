@@ -37,7 +37,7 @@ try{
     headers := jsonb_build_object('Content-Type','application/json','x-maintenance-key',(select decrypted_secret from vault.decrypted_secrets where name='siabaw_maintenance_key' limit 1)),
     body := '{}'::jsonb, timeout_milliseconds := 55000);`;
   const jobs=(await db.query("select jobid from cron.job where jobname='siabaw-maintenance' ")).rows;
-  for(const job of jobs)await db.query('select cron.unschedule($1)',[job.jobid]);
+  for(const job of jobs)await db.query('select cron.unschedule($1::bigint)',[job.jobid]);
   await db.query("select cron.schedule('siabaw-maintenance','* * * * *',$1)",[schedule]);
   await db.query('commit');
   // Exercise the deployed worker without exposing its secret.

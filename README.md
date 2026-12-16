@@ -29,6 +29,18 @@ GitHub Pages memerlukan repository publik pada paket GitHub gratis. Publikasi
 repository bukan bagian otomatis dari skrip deployment. Data sekolah dan bucket
 foto tetap privat di Supabase dan membutuhkan login sesuai izin akun.
 
+## Login administrasi
+
+Admin dan kepala sekolah dapat masuk memakai email atau nama pengguna unik.
+Migrasi `202612170007_admin_usernames.sql` menyediakan alias `admin` dan
+`kepalasekolah` pada akun yang sudah ada tanpa mengganti password atau status
+aktifnya. Akun nonaktif/belum tertaut tetap perlu diaktifkan dan diberi password
+melalui modul Pengguna. Nama pengguna dapat diubah pada form akun.
+
+Login username diproses Edge Function dengan verifikasi password Supabase Auth,
+pemeriksaan peran/akun aktif, dan batas percobaan masuk. Pembaruan frontend di
+GitHub Pages memerlukan Edge Function serta migrasi tersebut sudah diterapkan.
+
 Build hanya menyertakan URL Supabase dan publishable key. Kredensial database,
 service-role key, dan kunci pekerjaan terjadwal disimpan pada Supabase Secrets/
 Vault. Jangan menjalankan ulang skrip setup/reset akun pada deployment rutin.
