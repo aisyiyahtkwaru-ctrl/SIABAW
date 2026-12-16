@@ -1,27 +1,55 @@
-# Publikasi SIABAW dari GitHub
+# SIABAW: GitHub Pages + Supabase
 
-Repository GitHub menyimpan sumber aplikasi. Hosting Node.js menjalankan web
-admin, API, sinkronisasi Auth guru, dan pembersihan foto; Supabase tetap digunakan.
+## Arsitektur
 
-1. Masuk ke GitHub menggunakan akun sekolah dan buat repository privat
-   `siabaw-admin`.
-2. Unggah sumber melalui Git. Pastikan `.gitignore` diterapkan. Jangan mengunggah
-   `.env`, `tokensupebase_tk.txt`, hasil ekspor data, log, atau `node_modules`.
-   Unggah melalui browser tidak otomatis menerapkan `.gitignore`.
-3. Hubungkan repository ke Render melalui **New → Blueprint**. Pilih repository
-   yang memiliki `render.yaml` di root.
-4. Isi environment Render: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
-   `SUPABASE_DATABASE_URL`, dan `SUPABASE_SERVICE_ROLE_KEY`. Masukkan nilainya di
-   pengaturan hosting; jangan menaruh kredensial server di repository.
-5. Blueprint menggunakan layanan Starter yang berbayar agar worker tetap aktif.
-   Tinjau tarif pada Render sebelum membuat layanannya.
-6. `APP_ORIGIN` dapat diisi alamat HTTPS final aplikasi. Jika dibiarkan kosong,
-   aplikasi memakai origin tempat web dibuka. `HOST=0.0.0.0`, cookie HTTPS, dan
-   mode Supabase langsung telah disiapkan dalam blueprint.
-7. Database Supabase yang digunakan saat ini sudah memiliki migrasi aplikasi.
-   Tidak perlu menjalankan ulang `setup-supabase-auth.js` saat deployment.
-8. Setelah layanan aktif, periksa login admin, modul Pengguna, foto guru, dan
-   status sinkronisasi. Aplikasi guru web tersedia pada `/teacher-app/`.
+- GitHub Pages: HTML/CSS/JavaScript admin, aset, dan web aplikasi guru.
+- Supabase Auth/RPC: login dan data sekolah dengan penyaringan berdasarkan akun.
+- Edge Function `siabaw-api`: pengguna admin, unggah foto privat, validasi GPS,
+  dan pemrosesan antrean.
+- Supabase Cron: pemanggilan Edge setiap menit untuk sinkronisasi akun guru dan
+  pembersihan foto. Berjalan tanpa server Node.js atau komputer lokal aktif.
+- Supabase Vault/Secrets: kredensial database dan kunci maintenance.
 
-Saat ini berkas deployment sudah disiapkan lokal; repository dan layanan hosting
-belum dibuat. GitHub Pages saja tidak menjalankan worker Node.js ini.
+## Status penerapan
+
+Edge Function sudah aktif dan pekerjaan `siabaw-maintenance` sudah terjadwal.
+Pengujian web statis `/SIABAW/` berhasil untuk sesi admin, modul Pengguna, pembuatan
+dan perubahan akun sementara, foto, GPS, ekspor Excel, dan logout. Akun sementara
+pengujian dihapus kembali.
+
+GitHub menolak aktivasi Pages untuk repository privat pada paket akun saat ini:
+`Your current plan does not support GitHub Pages for this repository.`
+Repository belum dijadikan publik. Pilihan publik harus disetujui pemilik sebelum
+mengaktifkan Pages gratis. Kode publik dapat dibaca orang; data Supabase tetap
+memerlukan autentikasi/otorisasi. Batas gratis Supabase tetap mengikuti kuota akun.
+
+## Build dan publikasi
+
+1. GitHub repository variables: `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`.
+   Kedua nilai adalah konfigurasi browser publik. Jangan masukkan service role
+   atau password database sebagai repository variable.
+2. Workflow `.github/workflows/pages.yml` membangun `pages-dist` dan mengunggah
+   Pages artifact. Aktifkan Pages dengan source **GitHub Actions** setelah syarat
+   paket/visibilitas repository terpenuhi. Job publikasi dilewati selama repository
+   masih privat; build tetap diperiksa. Pada repository privat dengan paket yang
+   mendukung Pages, kondisi job dapat disesuaikan oleh pemilik.
+3. Web admin: `https://aisyiyahtkwaru-ctrl.github.io/SIABAW/` setelah deployment
+   Pages berhasil. Guru web: alamat sama diikuti `teacher-app/`.
+4. Build lokal: `node --env-file=server/.env deploy/build-pages.mjs`.
+5. Uji lokal: `node --env-file=server/.env deploy/check-pages.mjs` (memakai Supabase
+   nyata; akun admin uji sementara dibuat dan dihapus untuk pemeriksaan CRUD).
+
+## Pembaruan Edge Function
+
+1. `node deploy/prepare-edge.mjs` menghasilkan modul bersama dari sumber server
+   yang telah diuji. Folder `shared/` tidak dilacak Git; selalu generate sebelum
+   deploy. Jangan mengedit hasil generate secara manual.
+2. `npm exec --yes --package=deno -- deno check --node-modules-dir=auto supabase/functions/siabaw-api/index.ts`.
+3. `node --env-file=server/.env deploy/publish-edge.mjs` menggunakan token
+   pengelolaan lokal dari `tokensupebase_tk.txt`, menerapkan Edge dan jadwal.
+   File token tidak pernah diunggah ke GitHub.
+
+Endpoint maintenance menolak permintaan tanpa kunci khusus. Endpoint admin
+memverifikasi token dengan Supabase Auth, kemudian memeriksa akun sekolah aktif
+dan perannya. Bucket foto tetap privat dengan policy terpisah untuk admin/guru.
+Penghapusan foto memeriksa referensi aktif dan memakai Storage API.

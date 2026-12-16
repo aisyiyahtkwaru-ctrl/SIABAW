@@ -26,3 +26,6 @@ visual-dev/
 form-prototype/
 .DS_Store
 Thumbs.db
+pages-dist/
+supabase/functions/siabaw-api/shared/
+deno.lock

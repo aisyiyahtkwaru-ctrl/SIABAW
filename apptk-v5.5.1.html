@@ -524,6 +524,7 @@ const schoolRepository = {
     }
   },
   async request(path, options = {}) {
+    if (window.TK_ABA_SUPABASE?.edge) return window.siabawEdgeRequest(path, options, this.supabase);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     let response;
@@ -723,6 +724,7 @@ const schoolRepository = {
   },
   migrate(value) { return migrateOnce(value); },
 };
+window.siabawSupabaseClient = schoolRepository.supabase;
 let supabaseClockOffset = 0;
 const schoolClockNow = () => new Date(Date.now() + supabaseClockOffset);
 const schoolClockParts = () => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(schoolClockNow()).filter(x => x.type !== 'literal').map(x => [x.type, x.value]));
@@ -1757,7 +1759,7 @@ people = function () {
 function openPhoto(src, name='Foto guru'){
   const d=document.createElement('dialog');
   d.className='photo-lightbox';
-  d.innerHTML=`<button type="button" class="photo-lightbox-close" aria-label="Tutup" onclick="this.closest('dialog').remove()">${ic('close')}</button><figure><img src="${esc(src)}" alt="${esc(name)}"><figcaption>${esc(name)}</figcaption></figure>`;
+  d.innerHTML=`<button type="button" class="photo-lightbox-close" aria-label="Tutup" onclick="this.closest('dialog').remove()">${ic('close')}</button><figure><img ${window.TK_ABA_SUPABASE?.edge && src.startsWith('/api/teacher-photos/') ? 'data-private-photo' : 'src'}="${esc(src)}" alt="${esc(name)}"><figcaption>${esc(name)}</figcaption></figure>`;
   d.addEventListener('click',e=>{ if(e.target===d) d.remove(); });
   d.addEventListener('cancel',e=>{e.preventDefault();d.remove()});
   d.addEventListener('close',()=>d.remove());
@@ -1766,7 +1768,7 @@ function openPhoto(src, name='Foto guru'){
 function picture(g, i = 0) {
   const safeName = esc(g.nama||'Foto guru');
   return g.photo && (/^data:image\/(png|jpeg|webp);base64,/.test(g.photo) || /^\/api\/teacher-photos\/[\w-]+\/[a-f0-9]{64}\.(jpeg|png|webp)$/.test(g.photo))
-    ? `<span class="photo-thumb" role="button" tabindex="0" data-photo="${esc(g.photo)}" data-name="${safeName}" onclick="event.stopPropagation();openPhoto(this.dataset.photo,this.dataset.name)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openPhoto(this.dataset.photo,this.dataset.name)}" aria-label="Perbesar foto ${safeName}" title="Klik untuk perbesar"><img class="teacherphoto" src="${esc(g.photo)}" alt="Foto ${safeName}"></span>`
+    ? `<span class="photo-thumb" role="button" tabindex="0" data-photo="${esc(g.photo)}" data-name="${safeName}" onclick="event.stopPropagation();openPhoto(this.dataset.photo,this.dataset.name)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openPhoto(this.dataset.photo,this.dataset.name)}" aria-label="Perbesar foto ${safeName}" title="Klik untuk perbesar"><img class="teacherphoto" ${window.TK_ABA_SUPABASE?.edge && g.photo.startsWith('/api/teacher-photos/') ? 'data-private-photo' : 'src'}="${esc(g.photo)}" alt="Foto ${safeName}"></span>`
     : `<div class="avatar" style="background:${colors[i % 4][0]};color:${colors[i % 4][1]}">${esc(
         (g.nama||'-')
           .split(' ')

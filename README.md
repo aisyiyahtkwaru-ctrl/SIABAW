@@ -17,12 +17,18 @@ akun guru otomatis, dan pembersihan foto yang tidak digunakan.
 Web admin menggunakan `http://localhost:3000`. Aplikasi guru menggunakan alamat
 Vite yang ditampilkan terminal. Konfigurasi `.env` dan token lokal tidak dilacak Git.
 
-## Deployment
+## Deployment GitHub Pages + Supabase
 
-Panduan: [DEPLOY-GITHUB.md](DEPLOY-GITHUB.md). Blueprint hosting Node.js tersedia
-di [render.yaml](render.yaml). GitHub menyimpan kode; layanan hosting perlu dibuat
-dan dikonfigurasi sebelum aplikasi tersedia online. Blueprint memakai layanan
-Render Starter berbayar agar worker sinkronisasi tetap berjalan.
+Panduan: [DEPLOY-GITHUB.md](DEPLOY-GITHUB.md). Web statis dibangun melalui
+`deploy/build-pages.mjs`. Supabase Edge Function `siabaw-api` menangani pengelolaan
+akun, unggah foto, dan validasi GPS. Supabase Cron memanggil sinkronisasi Auth guru
+dan pembersihan foto setiap menit. Server Node.js tidak diperlukan pada deployment
+ini; server lokal tetap tersedia untuk pengembangan.
 
-Kredensial database dan service-role key hanya diatur pada environment server.
-Jangan menjalankan ulang skrip setup/reset akun pada deployment rutin.
+GitHub Pages memerlukan repository publik pada paket GitHub gratis. Publikasi
+repository bukan bagian otomatis dari skrip deployment. Data sekolah dan bucket
+foto tetap privat di Supabase dan membutuhkan login sesuai izin akun.
+
+Build hanya menyertakan URL Supabase dan publishable key. Kredensial database,
+service-role key, dan kunci pekerjaan terjadwal disimpan pada Supabase Secrets/
+Vault. Jangan menjalankan ulang skrip setup/reset akun pada deployment rutin.
