@@ -738,7 +738,6 @@ const schoolRepository = {
         this.error = 'Gagal menyinkronkan ke Supabase: ' + (error.message || 'koneksi tidak tersedia');
         this.problem = this.error;
         this.syncFailed = true;
-        if (!this.manualSyncRetry) setTimeout(() => location.reload(), 1500);
         return false;
       }
     });
@@ -2704,15 +2703,17 @@ function autoAttStatus(g, u, d = date, r = att(g.id, u, d)) {
 function autoVerifyAttendance(d) {
   if (schoolRepository.problem || (schoolRepository.backend && (!schoolRepository.attendanceReady || !schoolRepository.token || document.getElementById('backend-login-gate')))) return false;
   const currentDay = today();
-  const pendingDays = d ? [d] : [...new Set([...Object.keys(db.attendance5), currentDay])].sort();
+  const recentDays = dates(new Date(new Date(currentDay + 'T12:00:00Z').getTime() - 7 * 86400000).toISOString().slice(0, 10), currentDay);
+  const pendingDays = d ? [d] : [...new Set([...Object.keys(db.attendance5), ...recentDays])].sort();
   let changed = false;
   for (const d of pendingDays) {
     if (!dayOK(d) || d > currentDay) continue;
     for (const g of db.people) for (const u of workflow.unitsAt(g, d)) {
       const existing = db.attendance5[d]?.[g.id + '|' + u];
-      // Historical recovery only touches existing records, never invents past absences.
-      if (!existing && (d !== currentDay || g.archived || g.status !== 'Aktif')) continue;
+      // Backfill only recent scheduled workdays; older history is never synthesized.
+      if (!existing && (d < recentDays[0] || g.archived || g.status !== 'Aktif')) continue;
       if (!working(g, u, d)) continue;
+      if (!existing && db.leaves.some(leave => leave.id === g.id && leave.status === 'Disetujui' && (!leave.unit || leave.unit === u) && leave.date <= d && leave.end >= d && ['Izin', 'Sakit', 'Cuti', 'Dinas Sekolah'].includes(leave.kind))) continue;
       const r = att(g.id, u, d);
       if (r.verified || r.correctionPending || r.verifiedAt || locked(g.id, d)) continue;
       const status = autoAttStatus(g, u, d, r);

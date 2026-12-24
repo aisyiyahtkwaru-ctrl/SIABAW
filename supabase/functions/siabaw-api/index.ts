@@ -111,6 +111,54 @@ async function manageUsers(request:Request,path:string,actor:{id:string}){
   }catch(error){await client.query('rollback');if(provisionedAuthId)await admin.auth.admin.deleteUser(provisionedAuthId);throw error;}finally{client.release();}
 }
 
+function schoolParts(date:Date){
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).filter(x=>x.type!=='literal').map(x=>[x.type,x.value]));
+  return {day:`${parts.year}-${parts.month}-${parts.day}`,minute:Number(parts.hour)*60+Number(parts.minute)};
+}
+function dayNumber(day:string){return new Date(`${day}T12:00:00Z`).getUTCDay();}
+function timeMinute(value:unknown,fallback='23:59'){
+  const time=typeof value==='string'&&/^\d{2}:\d{2}/.test(value)?value:fallback;
+  const [hour,minute]=time.split(':').map(Number);return hour*60+minute;
+}
+function assignedUnits(person:any,day:string){
+  const changes=(person.assignmentTimeline||[]).filter((x:any)=>x.date<=day).sort((a:any,b:any)=>b.date.localeCompare(a.date));
+  return changes[0]?.units||person.assignmentBaseline||person.units||[];
+}
+async function autoMarkAlpa(){
+  const {rows}=await pool.query("select payload,revision from public.cadangan_data_sekolah where id='tk-aba'");
+  const base=rows[0]?.payload,revision=rows[0]?.revision;
+  if(!base||!Number.isSafeInteger(Number(revision)))return {inserted:0,reason:'snapshot_unavailable'};
+  const now=schoolParts(new Date());
+  const start=new Date(`${now.day}T12:00:00Z`);start.setUTCDate(start.getUTCDate()-7);
+  const first=start.toISOString().slice(0,10);
+  const next=structuredClone(base);
+  next.attendance5??={};
+  let inserted=0;
+  for(let cursor=new Date(`${first}T12:00:00Z`);cursor.toISOString().slice(0,10)<=now.day;cursor.setUTCDate(cursor.getUTCDate()+1)){
+    const day=cursor.toISOString().slice(0,10),weekday=cursor.getUTCDay();
+    if(weekday===0)continue;
+    for(const person of next.people||[]){
+      if(person.archived||person.status!=='Aktif'||person.mulai&&person.mulai>day||person.archivedAt&&day>=person.archivedAt)continue;
+      for(const unit of assignedUnits(person,day)){
+        const key=`${person.id}|${unit}`;
+        if(next.attendance5[day]?.[key])continue;
+        if((next.holidays5||[]).some((h:any)=>h.date===day&&(h.unit===unit||h.unit==='Semua'||h.all===true)))continue;
+        const shift={...(next.settings?.[unit]||{}),...(person.shifts?.[unit]||{})};
+        if(!Array.isArray(shift.days)||!shift.days.includes(weekday))continue;
+        if((next.leaves||[]).some((leave:any)=>leave.id===person.id&&leave.status==='Disetujui'&&(!leave.unit||leave.unit===unit)&&leave.date<=day&&leave.end>=day&&['Izin','Sakit','Cuti','Dinas Sekolah'].includes(leave.kind)))continue;
+        if(Object.keys(next.final||{}).some((payrollKey:string)=>payrollKey.endsWith(`-${person.id}`)&&payrollKey.slice(0,7)===day.slice(0,7)))continue;
+        if(day===now.day&&now.minute<timeMinute(shift.end))continue;
+        next.attendance5[day]??={};
+        next.attendance5[day][key]={status:'Alpa',masuk:'',pulang:'',ket:'',verified:true,verifiedBy:'system',verifiedAt:new Date().toISOString()};
+        inserted++;
+      }
+    }
+  }
+  if(!inserted)return {inserted:0};
+  const saved=await pool.query('select payload,revision from public.simpan_perubahan_relasi($1::jsonb,$2::jsonb,$3::bigint,$4::text)',[base,next,Number(revision),'siabaw-maintenance']);
+  return {inserted:Number(saved.rows[0]?.revision)>Number(revision)?inserted:0};
+}
+
 export async function handler(request:Request):Promise<Response>{
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   try{
@@ -121,7 +169,8 @@ export async function handler(request:Request):Promise<Response>{
       const auth=await processTeacherAuthQueue(pool,admin.auth.admin,{limit:2});
       const discovered=await discoverUnusedPhotos(pool);
       const photos=await cleanupTeacherPhotos(pool,{limit:3});
-      return json({auth,discovered,photos});
+      const attendance=await autoMarkAlpa();
+      return json({auth,discovered,photos,attendance});
     }
     const actor=await accountManager(request);
     if(path.startsWith('/api/users'))return await manageUsers(request,path,actor);
