@@ -2758,7 +2758,7 @@ function put5(id, u, k, v) {
     r = { ...att(id, u) };
   if (!db.attendance5[date]?.[id + '|' + u] && date !== today()) return toast('Absensi baru hanya dapat dicatat untuk hari ini menurut jam Supabase.');
   if (!g || locked(id, date) || r.verified) return toast('Absensi terkunci');
-  if (k === 'masuk') { const clock = schoolClockParts(); v = `${clock.hour}:${clock.minute}`; }
+  if (k === 'masuk' && !r.correctionPending) { const clock = schoolClockParts(); v = `${clock.hour}:${clock.minute}`; }
   r[k] = v;
   if (r.masuk && r.pulang && r.pulang < r.masuk) return toast('Jam pulang sebelum jam masuk');
   if (k === 'masuk') {
