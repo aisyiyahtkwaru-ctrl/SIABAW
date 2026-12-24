@@ -120,11 +120,24 @@ function timeMinute(value:unknown,fallback='23:59'){
   const time=typeof value==='string'&&/^\d{2}:\d{2}/.test(value)?value:fallback;
   const [hour,minute]=time.split(':').map(Number);return hour*60+minute;
 }
+function validTime(value:unknown){return typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value);}
 function assignedUnits(person:any,day:string){
   const changes=(person.assignmentTimeline||[]).filter((x:any)=>x.date<=day).sort((a:any,b:any)=>b.date.localeCompare(a.date));
   return changes[0]?.units||person.assignmentBaseline||person.units||[];
 }
-async function autoMarkAlpa(){
+function approvedLeave(payload:any,personId:string,unit:string,day:string,record:any){
+  if(!record.leaveId||!['Izin','Sakit','Cuti','Dinas Sekolah'].includes(record.status))return false;
+  return (payload.leaves||[]).some((leave:any)=>leave.rid===record.leaveId&&leave.id===personId&&leave.status==='Disetujui'&&(!leave.unit||leave.unit===unit)&&leave.date<=day&&leave.end>=day&&leave.kind===record.status);
+}
+function effectiveShift(payload:any,person:any,unit:string,day:string,record:any){
+  const weekday=dayNumber(day);
+  const duty=(payload.piket52||[]).find((item:any)=>item.id===person.id&&item.unit===unit&&(item.date===day||item.date===undefined&&Number(item.weekday)===weekday));
+  const settings=payload.settings?.[unit]||{};
+  const base={...settings,...person.shifts?.[unit],...(duty?{start:duty.start||settings.piketStart||'06:30'}:{})};
+  const snapshot=record.shiftSnapshot||{};
+  return {...base,...snapshot,piket:snapshot.piket??Boolean(duty),source:snapshot.source||(duty?'piket':person.shifts?.[unit]?'khusus':'normal')};
+}
+async function autoVerifyAttendance(){
   const {rows}=await pool.query("select payload,revision from public.cadangan_data_sekolah where id='tk-aba'");
   const base=rows[0]?.payload,revision=rows[0]?.revision;
   if(!base||!Number.isSafeInteger(Number(revision)))return {inserted:0,reason:'snapshot_unavailable'};
@@ -133,7 +146,7 @@ async function autoMarkAlpa(){
   const first=start.toISOString().slice(0,10);
   const next=structuredClone(base);
   next.attendance5??={};
-  let inserted=0;
+  let inserted=0,verified=0;
   for(let cursor=new Date(`${first}T12:00:00Z`);cursor.toISOString().slice(0,10)<=now.day;cursor.setUTCDate(cursor.getUTCDate()+1)){
     const day=cursor.toISOString().slice(0,10),weekday=cursor.getUTCDay();
     if(weekday===0)continue;
@@ -141,22 +154,40 @@ async function autoMarkAlpa(){
       if(person.archived||person.status!=='Aktif'||person.mulai&&person.mulai>day||person.archivedAt&&day>=person.archivedAt)continue;
       for(const unit of assignedUnits(person,day)){
         const key=`${person.id}|${unit}`;
-        if(next.attendance5[day]?.[key])continue;
+        const existing=next.attendance5[day]?.[key];
         if((next.holidays5||[]).some((h:any)=>h.date===day&&(h.unit===unit||h.unit==='Semua'||h.all===true)))continue;
-        const shift={...(next.settings?.[unit]||{}),...(person.shifts?.[unit]||{})};
+        const shift=effectiveShift(next,person,unit,day,existing||{});
         if(!Array.isArray(shift.days)||!shift.days.includes(weekday))continue;
-        if((next.leaves||[]).some((leave:any)=>leave.id===person.id&&leave.status==='Disetujui'&&(!leave.unit||leave.unit===unit)&&leave.date<=day&&leave.end>=day&&['Izin','Sakit','Cuti','Dinas Sekolah'].includes(leave.kind)))continue;
+        if(existing?.verified||existing?.correctionPending||existing?.verifiedAt)continue;
         if(Object.keys(next.final||{}).some((payrollKey:string)=>payrollKey.endsWith(`-${person.id}`)&&payrollKey.slice(0,7)===day.slice(0,7)))continue;
-        if(day===now.day&&now.minute<timeMinute(shift.end))continue;
+        if(existing&&approvedLeave(next,person.id,unit,day,existing)){
+          next.attendance5[day][key]={...existing,verified:true,correctionPending:false,verifiedBy:'system',verifiedAt:new Date().toISOString()};
+          verified++;
+          continue;
+        }
+        if(existing&&['Izin','Sakit','Cuti','Dinas Sekolah'].includes(existing.status))continue;
+        let status='';
+        if(existing?.masuk){
+          if(!existing.pulang)continue;
+          if(!validTime(shift.start))continue;
+          const late=timeMinute(existing.masuk)>timeMinute(shift.start)+Number(shift.grace||0);
+          status=late?'Terlambat':'Hadir';
+        }else{
+          if(existing?.pulang)continue;
+          if(day===now.day&&now.minute<timeMinute(shift.end))continue;
+          status='Alpa';
+        }
+        const shiftSnapshot=existing?.shiftSnapshot||{start:shift.start,end:shift.end,grace:Number(shift.grace)||0,days:[...shift.days],piket:Boolean(shift.piket),source:shift.source};
         next.attendance5[day]??={};
-        next.attendance5[day][key]={status:'Alpa',masuk:'',pulang:'',ket:'',verified:true,verifiedBy:'system',verifiedAt:new Date().toISOString()};
-        inserted++;
+        next.attendance5[day][key]={...(existing||{masuk:'',pulang:'',ket:''}),status,shiftSnapshot,verified:true,correctionPending:false,verifiedBy:'system',verifiedAt:new Date().toISOString()};
+        if(existing)verified++;else inserted++;
       }
     }
   }
-  if(!inserted)return {inserted:0};
+  if(!inserted&&!verified)return {inserted:0,verified:0};
   const saved=await pool.query('select payload,revision from public.simpan_perubahan_relasi($1::jsonb,$2::jsonb,$3::bigint,$4::text)',[base,next,Number(revision),'siabaw-maintenance']);
-  return {inserted:Number(saved.rows[0]?.revision)>Number(revision)?inserted:0};
+  const changed=Number(saved.rows[0]?.revision)>Number(revision);
+  return {inserted:changed?inserted:0,verified:changed?verified:0};
 }
 
 export async function handler(request:Request):Promise<Response>{
@@ -169,7 +200,7 @@ export async function handler(request:Request):Promise<Response>{
       const auth=await processTeacherAuthQueue(pool,admin.auth.admin,{limit:2});
       const discovered=await discoverUnusedPhotos(pool);
       const photos=await cleanupTeacherPhotos(pool,{limit:3});
-      const attendance=await autoMarkAlpa();
+      const attendance=await autoVerifyAttendance();
       return json({auth,discovered,photos,attendance});
     }
     const actor=await accountManager(request);
